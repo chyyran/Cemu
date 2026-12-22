@@ -1219,6 +1219,8 @@ namespace coreinit
 		__OSUnlockScheduler();
 		while (true)
 		{
+			if (isMainCore && sSchedulerPaused.load())
+				snd_core::AXOut_updateDevicePlayState(false);
 			sSchedulerPaused.wait(true);
 			if (!g_coreRunQueueThreadCount[coreIndex].isZero()) // avoid hammering the lock on the main core if there is no runable thread
 			{
