@@ -61,6 +61,7 @@ namespace coreinit
 {
 	// scheduler state
 	std::atomic<bool> sSchedulerActive;
+	std::atomic<bool> sSchedulerPaused;
 	std::vector<std::thread> sSchedulerThreads;
 	std::mutex sSchedulerStateMtx;
 
@@ -1218,6 +1219,7 @@ namespace coreinit
 		__OSUnlockScheduler();
 		while (true)
 		{
+			sSchedulerPaused.wait(true);
 			if (!g_coreRunQueueThreadCount[coreIndex].isZero()) // avoid hammering the lock on the main core if there is no runable thread
 			{
 				__OSLockScheduler();
@@ -1281,7 +1283,7 @@ namespace coreinit
 
 		// find next thread to run
 		// for main thread we force switching to the idle loop since it calls __OSCheckSystemEvents()
-		if(isMainThread)
+		if(isMainThread || sSchedulerPaused.load(std::memory_order::relaxed))
 			Fiber::Switch(*g_idleLoopFiber[t_assignedCoreIndex]);
 		else if (OSThread_t* nextThread = __OSGetNextRunableThread(coreIndex))
 		{
@@ -1399,6 +1401,7 @@ namespace coreinit
 		std::unique_lock _lock(sSchedulerStateMtx);
 		if (sSchedulerActive.exchange(true))
 			return;
+		sSchedulerPaused.store(false);
 		cemu_assert_debug(numCPUEmulationThreads == 1 || numCPUEmulationThreads == 3);
 		g_isMulticoreMode = numCPUEmulationThreads > 1;
 		if (numCPUEmulationThreads == 1)
@@ -1419,6 +1422,7 @@ namespace coreinit
 	{
 		std::unique_lock _lock(sSchedulerStateMtx);
 		sSchedulerActive.store(false);
+		OSSchedulerResume();
 		for (size_t i = 0; i < Espresso::CORE_COUNT; i++)
 			g_coreRunQueueThreadCount[i].increment(); // make sure to wake up cores if they are paused and waiting for runnable threads
 		// wait for threads to stop execution
@@ -1449,6 +1453,22 @@ namespace coreinit
 	bool OSIsSchedulerActive()
 	{
 		return sSchedulerActive;
+	}
+
+	void OSSchedulerPause()
+	{
+		sSchedulerPaused.store(true);
+	}
+
+	void OSSchedulerResume()
+	{
+		sSchedulerPaused.store(false);
+		sSchedulerPaused.notify_all();
+	}
+
+	bool OSIsSchedulerPaused()
+	{
+		return sSchedulerPaused;
 	}
 
 	CafeStaticVar<OSThread_t, PPC_CORE_COUNT> s_defaultThreads{coreinit::g_coreinitStaticData};
