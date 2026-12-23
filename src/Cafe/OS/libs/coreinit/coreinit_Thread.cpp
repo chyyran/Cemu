@@ -1460,12 +1460,12 @@ namespace coreinit
 	void OSSchedulerPause()
 	{
 		sSchedulerPaused.store(true);
-		PPCTimer_SetPaused(true);
+		PPCTimer_Pause();
 	}
 
 	void OSSchedulerResume()
 	{
-		PPCTimer_SetPaused(false);
+		PPCTimer_Resume();
 		sSchedulerPaused.store(false);
 		sSchedulerPaused.notify_all();
 	}
