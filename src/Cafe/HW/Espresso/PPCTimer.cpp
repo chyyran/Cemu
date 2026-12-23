@@ -122,7 +122,6 @@ void PPCTimer_waitForInit()
 }
 
 FSpinlock sTimerSpinlock;
-bool sTimerPaused = false;
 
 // thread safe
 uint64 PPCTimer_getFromRDTSC()
@@ -130,7 +129,7 @@ uint64 PPCTimer_getFromRDTSC()
 	sTimerSpinlock.lock();
 	_mm_mfence();
 	uint64 rdtscCurrentMeasure = __rdtsc();
-	uint64 rdtscDif = sTimerPaused ? 0 : rdtscCurrentMeasure - _rdtscLastMeasure;
+	uint64 rdtscDif = rdtscCurrentMeasure - _rdtscLastMeasure;
 	// optimized max(rdtscDif, 0) without conditionals
 	rdtscDif = rdtscDif & ~(uint64)((sint64)rdtscDif >> 63);
 
@@ -171,7 +170,6 @@ void PPCTimer_SetPaused(bool paused)
 {
 	PPCTimer_getFromRDTSC();
 	sTimerSpinlock.lock();
-	_rdtscLastMeasure = __rdtsc();
-	sTimerPaused = paused;
+	_rdtscLastMeasure = paused ? std::numeric_limits<sint64>::max() : __rdtsc();
 	sTimerSpinlock.unlock();
 }
